@@ -1,0 +1,172 @@
+import json, math, os, sys, tempfile, threading, urllib.request
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from lahjafair.domain import Item, PUBLISHED_PROFILES, PUBLISHED_AVERAGE
+from lahjafair.text import normalize_arabic, tokens, lexical_overlap
+from lahjafair.scoring import score_predictions, wilson, mcnemar, bootstrap_gap_ci
+from lahjafair.dhabt import allocate, stratified_estimate, shrink_estimates, SequentialGate
+from lahjafair.ingest import audit_items, load_jsonl, dump_jsonl
+from lahjafair.models import LongestChoice, KeywordOverlap, RecordedPredictions
+from lahjafair.store import Store
+from lahjafair.worker import process_one
+from lahjafair.report import arabic_report
+
+def sample_items():
+    items = []
+    for d in ("MSA","EGY","MAG"):
+        for i in range(20):
+            items.append(Item(d, str(i), f"سؤال {d} رقم {i} عن العاصمة؟",
+                              ["القاهرة", "الرياض مدينة كبيرة", "بغداد", "دمشق"], i % 4,
+                              "geography" if i % 2 else "history"))
+    return items
+
+def strata(pilot=None):
+    pilot = pilot or PUBLISHED_AVERAGE
+    return [{"dialect": d, "domain": f"dom{j}", "n_pop": 98,
+             "pilot_p": pilot[d]/100, "pilot_n": 30}
+            for d in ("MSA","EGY","KSA","MAG","SYR","UAE") for j in range(32)]
+
+def test_item_validation():
+    try:
+        Item("XXX","1","q",["a","b"],0).validate(); assert False
+    except ValueError: pass
+    try:
+        Item("MSA","1","q",["a"],0).validate(); assert False
+    except ValueError: pass
+
+def test_normalize_folds():
+    assert normalize_arabic("الإسكندريةُ") == "الاسكندريه"
+    assert tokens("أهلا بالعالم!") == ["اهلا","بالعالم"]
+
+def test_wilson_bounds():
+    p, lo, hi = wilson(50, 100); assert lo < p < hi
+    assert wilson(0, 0) == (0.0, 0.0, 1.0)
+
+def test_scoring_gap():
+    items = sample_items()
+    preds = [it.answer if it.dialect != "MAG" else (it.answer+1) % 4 for it in items]
+    r = score_predictions(items, preds)
+    assert r["worst_dialect"] == "MAG" and r["msa_gap_points"] == 100.0
+    assert r["by_dialect"]["MSA"]["accuracy"] == 1.0
+
+def test_mcnemar_and_bootstrap():
+    items = sample_items()
+    good = [it.answer for it in items]; bad = [(it.answer+1) % 4 for it in items]
+    assert mcnemar(items, good, bad)["a_only"] == len(items)
+    ci = bootstrap_gap_ci(items, good, reps=100)
+    assert ci["ci95"][0] <= ci["gap_points_median"] <= ci["ci95"][1] + 1
+
+def test_allocate_total_and_floors():
+    for method in ("uniform","neyman","dhabt"):
+        alloc = allocate(strata(), 1400, method=method)
+        assert sum(alloc) == 1400 and all(a >= 2 for a in alloc)
+    alloc = allocate(strata(), 1400, method="dhabt")
+    by_d = {}
+    for s, a in zip(strata(), alloc): by_d[s["dialect"]] = by_d.get(s["dialect"],0)+a
+    assert by_d["MAG"] > by_d["EGY"]  # worst dialect gets more
+    assert all(v >= 140 for v in by_d.values())  # 10% floor
+
+def test_allocate_costs_and_caps():
+    alloc = allocate(strata(), 2800, method="dhabt", costs={"MAG": 4.0})
+    assert sum(alloc) == 2800
+    small = [{"dialect":"MSA","domain":"a","n_pop":10,"pilot_p":.5,"pilot_n":5},
+             {"dialect":"MAG","domain":"a","n_pop":1000,"pilot_p":.5,"pilot_n":5}]
+    alloc = allocate(small, 500, method="dhabt")
+    assert alloc[0] <= 10 and sum(alloc) == 500
+
+def test_stratified_estimate_recovers():
+    st = strata(); alloc = allocate(st, 1400, method="dhabt")
+    correct = [round(a*s["pilot_p"]) for s, a in zip(st, alloc)]
+    est = stratified_estimate(st, alloc, correct)
+    assert abs(est["MAG"]["accuracy"] - 0.45) < 0.03
+    assert est["MAG"]["se"] > 0
+
+def test_shrinkage_gap_aware_preserves_gap():
+    est = {"MSA":{"accuracy":.52,"se":.03},"MAG":{"accuracy":.40,"se":.03},
+           "EGY":{"accuracy":.50,"se":.03}}
+    plain = shrink_estimates(est, gap_aware=False)
+    aware = shrink_estimates(est, gap_aware=True)
+    gap_plain = plain["MSA"]["accuracy"]-plain["MAG"]["accuracy"]
+    gap_aware = aware["MSA"]["accuracy"]-aware["MAG"]["accuracy"]
+    assert gap_aware > gap_plain
+
+def test_sequential_gate():
+    gate = SequentialGate(max_items=2800)
+    assert gate.decide(0.10, 0.01, 350) == "DROP"
+    gate2 = SequentialGate(max_items=2800)
+    assert gate2.decide(0.0, 0.01, 2800) == "NO_DROP"
+    gate3 = SequentialGate(max_items=2800)
+    # naive z=2.0 early must not decide under alpha spending
+    assert gate3.decide(0.04, 0.02, 350) == "CONTINUE"
+
+def test_audit_detects_bias():
+    items = sample_items()
+    a = audit_items(items, sample_per_dialect=10)
+    assert a["n"] == 60 and a["parallel_qids"] == 20
+    assert 0 <= a["longest_choice_accuracy"] <= 1
+
+def test_models():
+    items = sample_items()
+    assert len(LongestChoice().predict(items)) == len(items)
+    assert len(KeywordOverlap(True).predict(items)) == len(items)
+    rec = RecordedPredictions({f"{it.qid}|{it.dialect}": it.answer for it in items})
+    assert rec.predict(items) == [it.answer for it in items]
+
+def test_store_worker_roundtrip():
+    with tempfile.TemporaryDirectory() as td:
+        store = Store(os.path.join(td, "t.db"))
+        store.add_dataset("demo", sample_items())
+        assert store.list_datasets()[0]["n_items"] == 60
+        assert len(store.fingerprint("demo")) == 64
+        job_id = store.enqueue("evaluate", {"dataset":"demo","adapter":"longest"})
+        out = process_one(store)
+        assert out["status"] == "done" and store.job(job_id)["status"] == "done"
+        assert store.list_runs()[0]["report"]["n"] == 60
+        store.enqueue("allocate", {"dataset":"demo","budget":48})
+        out = process_one(store)
+        assert out["result"]["total"] == 48
+
+def test_jsonl_roundtrip():
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "x.jsonl")
+        dump_jsonl(sample_items(), path)
+        assert len(load_jsonl(path)) == 60
+
+def test_arabic_report():
+    items = sample_items()
+    r = score_predictions(items, [it.answer for it in items])
+    text = arabic_report(r, "demo")
+    assert "أضعف لهجة" in text and "MSA" in text
+
+def test_published_profiles_shape():
+    assert len(PUBLISHED_PROFILES) == 19
+    assert PUBLISHED_AVERAGE["MAG"] == 45.0 and PUBLISHED_AVERAGE["ENG"] == 62.8
+
+def test_lexical_overlap():
+    items = sample_items()
+    by_d = {}
+    for it in items: by_d.setdefault(it.dialect, []).append(it)
+    ov = lexical_overlap(by_d)
+    assert ov["MSA"]["jaccard_vs_ref"] == 1.0
+
+def test_server_api():
+    from lahjafair.server import make_handler
+    from http.server import ThreadingHTTPServer
+    with tempfile.TemporaryDirectory() as td:
+        store = Store(os.path.join(td, "t.db"))
+        store.add_dataset("demo", sample_items())
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(store, token="secret"))
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health") as r:
+                assert json.load(r)["status"] == "ok"
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/datasets",
+                                         headers={"Authorization":"Bearer secret"})
+            with urllib.request.urlopen(req) as r:
+                assert json.load(r)["datasets"][0]["name"] == "demo"
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/datasets"); assert False
+            except urllib.error.HTTPError as e:
+                assert e.code == 401
+        finally:
+            srv.shutdown()
