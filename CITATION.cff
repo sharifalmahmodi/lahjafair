@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+title: "LahjaFair: dialect-fair Arabic LLM evaluation platform (DHABT algorithm)"
+message: "If you use LahjaFair or the DHABT algorithm, please cite it as below."
+authors:
+  - family-names: "AL-MAHMODI"
+    given-names: "Sharif Ahmed Mohammed Musaed"
+version: 0.1.0
+date-released: 2026-12-20
+license: MIT
+keywords: [arabic, llm-evaluation, dialects, fairness, DHABT]

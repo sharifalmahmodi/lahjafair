@@ -1,0 +1,124 @@
+# LahjaFair — dialect-fair Arabic LLM evaluation platform
+
+**Your Arabic model does not have one accuracy. It has one per dialect — and
+the average hides the worst.** Across 19 published models on
+DialectalArabicMMLU (21,945 items), average accuracy falls from 62.8%
+(English) to 51.9% (MSA) to **45.0% (Moroccan)**. LahjaFair is a self-hosted
+evaluation platform that makes the release decision on the worst dialect and
+its gap — and spends a fixed evaluation budget where that decision is made,
+using **DHABT**, an original allocation + sequential-gate algorithm by
+Sharif Ahmed Mohammed Musaed AL-MAHMODI.
+
+![Dialect gap measured on real data](docs/screenshots/01-dialect-gap.png)
+*Rendered from the real evaluation output in `docs/evaluation.json`.*
+
+## Measured results (reproducible: `scripts/benchmark.py`)
+
+| Question | Result |
+|---|---|
+| Gap-estimation RMSE at 1,400 items | **DHABT 0.0410** vs uniform 0.0437 vs plain Neyman 0.0429 |
+| Worst-dialect RMSE at 1,400 | **DHABT 0.0306** vs uniform 0.0311 |
+| Pooled RMSE at 1,400 | DHABT 0.0130 vs uniform 0.0129 — *slightly worse, by design trade-off* |
+| Regression gate, 6-point dialect drop | **detects 67.3%** using 2,005 items avg vs fixed-budget 48.1% at 2,800 |
+| Regression gate, no drop | stops at 1,830 items avg; false alarm 4.1% (within stated α=5%) |
+| Real-data audit (21,945 items) | longest-choice heuristic scores 27.6% (chance 25%); 3,135 parallel item groups; 74 exact duplicates |
+| Lexical overlap with MSA | Saudi 82.9% shared vocabulary vs Moroccan 52.4% |
+
+Allocation/sequential numbers are from a simulator calibrated on the 19
+published per-dialect model profiles with modelled domain effects
+(disclosed in `docs/benchmarks.md`); audit/lexical/baseline numbers are
+measured directly on the real items. No field pilot yet — that is stated,
+not hidden.
+
+![DHABT allocation and sequential gate](docs/screenshots/02-dhabt-allocation-gate.png)
+![Leakage and bias audit](docs/screenshots/03-leakage-audit.png)
+
+## Why this exists
+
+400M+ people speak Arabic; customers write in Egyptian, Gulf, Levantine and
+Maghrebi dialect, while most benchmarks test MSA and most dashboards show a
+pooled score. A model swap that looks fine on average can quietly break
+Moroccan or Syrian users. Evaluation is also expensive — human rating and
+API calls — so teams sample uniformly and learn the least about the dialect
+most at risk. LahjaFair fixes both: per-dialect scoring with confidence
+intervals, a budget allocator that oversamples the decision-critical strata
+under fairness floors, a sequential gate that stops early at controlled
+error, and a leakage audit that catches parallel-item contamination before
+it inflates your numbers.
+
+## The system (not a script)
+
+Dataset registry + ingest (JSONL, Hugging Face) · leakage/bias audit ·
+model adapters (built-in baselines, recorded predictions from any LLM,
+OpenAI-compatible HTTP endpoint) · per-dialect/domain scoring with Wilson
+CIs, McNemar paired tests, bootstrap gap CIs · **DHABT** allocation and
+sequential regression gate · background worker queue · SQLite store with
+audit log and dataset fingerprints · Arabic RTL operations console ·
+Python SDK · CLI · Docker Compose self-hosting · token auth · `/health`
+and `/metrics`. Core is stdlib-only Python ≥3.10.
+
+## Quickstart
+
+```bash
+pip install .
+lahjafair fetch dialectal-mmlu            # DialectalArabicMMLU, CC BY 4.0
+lahjafair audit dialectal-mmlu            # leakage / bias audit
+lahjafair allocate dialectal-mmlu --budget 1400
+lahjafair evaluate dialectal-mmlu --adapter longest --report-ar
+lahjafair serve                           # Arabic console at 127.0.0.1:8765
+```
+
+Evaluate your own model by importing its predictions
+(`--adapter recorded --predictions preds.json`, keys `qid|dialect`) or via
+an OpenAI-compatible endpoint adapter. API keys are read from the
+environment by the caller and never stored.
+
+## DHABT in one paragraph (defense explanation)
+
+DHABT (Dialect-Honest Allocation under Budgeted Testing) minimises a
+weighted sum of per-dialect estimation variances — with raised weights on
+the pilot-worst dialect and on MSA, the two endpoints of the gap — subject
+to a fairness floor per dialect, domain-coverage floors, finite-population
+caps and per-dialect rating costs. Pilot variances are shrunk toward the
+pooled value so a noisy pilot cannot hijack the budget; the weighted-Neyman
+closed form is repaired to satisfy floors/caps by water-filling. A
+sequential layer then evaluates in batches under an alpha-spending
+boundary, so a clear regression (or clear safety) stops spending early.
+Full formulation, complexity, ablations and failure cases:
+[`docs/algorithms.md`](docs/algorithms.md).
+
+## Algorithm provenance
+
+| Component | Source | What changed / evidence |
+|---|---|---|
+| Neyman allocation | Ready-made (survey sampling) | Adapted: decision-weighted objective (worst dialect + gap endpoints), fairness/domain floors, costs, pilot shrinkage. Gap RMSE 0.0429 → 0.0410 at 1,400 |
+| Empirical-Bayes shrinkage | Ready-made | Adapted gap-aware form: less shrinkage far below the pooled mean. Gap bias −0.0065 → −0.0050; plain shrinkage still wins RMSE (printed) |
+| Alpha-spending sequential test | Ready-made (clinical trials) | Adapted boundary + futility stop + DHABT batch allocation for dialect regression gates |
+| **DHABT** | **From scratch by Sharif** | Joint formulation above; ablations in `docs/benchmarks.md` |
+| Wilson CI, McNemar, bootstrap | Ready-made, as-is | — |
+
+## Limits, honestly
+
+- No pilot with a paying team yet; allocation gains are comparative
+  simulation on calibrated profiles, not field impact.
+- The simulator models domain/item difficulty; item-level correctness of
+  the 19 published models is not public.
+- Built-in answerers are weak baselines (near chance) — they exist to
+  smoke-test pipelines, not to rank models. Real models plug in via
+  recorded predictions or HTTP.
+- Five dialects + MSA in the bundled benchmark; the platform itself is
+  variety-agnostic, but dialect claims need dialect data.
+
+## Docs
+
+[Algorithms](docs/algorithms.md) · [Benchmarks](docs/benchmarks.md) ·
+[Architecture](docs/architecture.md) · [Prior art & market](docs/prior-art-and-market.md) ·
+[Operations & safety](docs/operations-and-safety.md) · [CLI](docs/cli-reference.md) ·
+[FAQ](docs/faq.md) · [Scorecard & harsh judge](docs/scorecard-and-harsh-judge.md)
+
+## License & disclosure
+
+MIT. Dataset: DialectalArabicMMLU (MBZUAI), CC BY 4.0, fetched at runtime,
+not redistributed here. Built with AI assistance; algorithm design,
+measurements and claims are the author's responsibility. Cite via
+`CITATION.cff`.

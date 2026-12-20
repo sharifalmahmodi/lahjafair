@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lahjafair"
+version = "0.1.0"
+description = "Dialect-fair Arabic LLM evaluation platform: DHABT budget allocation, sequential regression gate, leakage audit, Arabic console"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Sharif Ahmed Mohammed Musaed AL-MAHMODI" }]
+keywords = ["arabic", "llm-evaluation", "dialects", "fairness", "benchmarking", "nlp", "regression-testing"]
+
+[project.scripts]
+lahjafair = "lahjafair.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
