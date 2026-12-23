@@ -170,3 +170,32 @@ def test_server_api():
                 assert e.code == 401
         finally:
             srv.shutdown()
+
+def test_bootstrap_paired_cluster():
+    # Parallel items: correctness perfectly correlated across dialects
+    # (same items right everywhere, MSA shifted by a constant gap), so the
+    # paired gap is constant and its CI must be far narrower than the
+    # independent-resampling CI, which destroys the correlation.
+    items, preds = [], []
+    for d in ("MSA", "EGY", "MAG"):
+        for i in range(200):
+            it = Item(d, str(i), f"q{i}", ["a", "b", "c", "d"], 0, "dom")
+            items.append(it)
+            right = (i % 2 == 0) if d == "MSA" else (i % 4 == 0)
+            preds.append(0 if right else 1)
+    paired = bootstrap_gap_ci(items, preds, reps=400, paired=True)
+    indep = bootstrap_gap_ci(items, preds, reps=400, paired=False)
+    assert paired["method"] == "paired-cluster" and paired["n_clusters"] == 200
+    assert indep["method"] == "independent"
+    pw = paired["ci95"][1] - paired["ci95"][0]
+    iw = indep["ci95"][1] - indep["ci95"][0]
+    assert pw < 0.85 * iw, (paired, indep)
+
+def test_bootstrap_falls_back_when_unaligned():
+    items, preds = [], []
+    for d, off in (("MSA", 0), ("MAG", 10000)):
+        for i in range(50):
+            items.append(Item(d, str(off + i), f"q{i}", ["a", "b"], 0, "dom"))
+            preds.append(0 if i % 2 else 1)
+    ci = bootstrap_gap_ci(items, preds, reps=100)
+    assert ci["method"] == "independent" and ci["n_clusters"] is None
