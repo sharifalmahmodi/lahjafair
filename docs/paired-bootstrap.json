@@ -1,0 +1,49 @@
+{
+ "simulation": {
+  "trials": 200,
+  "n_parallel_items": 1000,
+  "bootstrap_reps": 400,
+  "true_gap_points": 5.43,
+  "paired": {
+   "coverage": 0.96,
+   "mean_width_points": 6.97
+  },
+  "independent": {
+   "coverage": 0.985,
+   "mean_width_points": 7.87
+  },
+  "width_ratio_independent_over_paired": 1.129
+ },
+ "real_items": {
+  "n_items": 18810,
+  "n_parallel_clusters": 3135,
+  "baseline": "longest-choice (weak baseline, pipeline check only)",
+  "correctness_correlation_vs_msa": {
+   "EGY": 0.832,
+   "KSA": 0.907,
+   "MAG": 0.818,
+   "SYR": 0.763,
+   "UAE": 0.878
+  },
+  "paired": {
+   "gap_points_median": 0.86,
+   "ci95": [
+    0.16,
+    1.59
+   ],
+   "method": "paired-cluster",
+   "n_clusters": 3135,
+   "width_points": 1.43
+  },
+  "independent": {
+   "gap_points_median": 1.24,
+   "ci95": [
+    -0.61,
+    3.19
+   ],
+   "method": "independent",
+   "n_clusters": null,
+   "width_points": 3.8
+  }
+ }
+}
