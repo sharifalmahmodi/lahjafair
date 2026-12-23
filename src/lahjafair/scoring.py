@@ -51,19 +51,49 @@ def mcnemar(items, preds_a, preds_b):
     p = math.erfc(abs(z)/math.sqrt(2))
     return {"a_only": b, "b_only": c, "z": round(z,3), "p_approx": round(p,6)}
 
-def bootstrap_gap_ci(items, preds, reps=1000, seed=7):
-    """Bootstrap CI for MSA-minus-worst-dialect gap (points)."""
+def bootstrap_gap_ci(items, preds, reps=1000, seed=7, paired=True):
+    """Bootstrap CI for MSA-minus-worst-dialect gap (points).
+
+    Items in dialect benchmarks are usually parallel: the same
+    (domain, qid) appears in MSA and every dialect, so correctness is
+    correlated through item difficulty. Resampling dialects independently
+    destroys that correlation and inflates the gap variance. With
+    ``paired=True`` (default) each replicate resamples item keys once and
+    takes that item in every dialect (cluster bootstrap); it falls back to
+    independent resampling when keys do not align across dialects, and
+    reports which mode was used in ``method``.
+    """
     rng = random.Random(seed)
-    by_d = collections.defaultdict(list)
-    for it, p in zip(items, preds): by_d[it.dialect].append(1 if p == it.answer else 0)
+    by_d = collections.defaultdict(dict)
+    for it, p in zip(items, preds):
+        by_d[it.dialect][(it.domain, it.qid)] = 1 if p == it.answer else 0
     if "MSA" not in by_d: raise ValueError("MSA items required")
-    gaps = []
     dialects = [d for d in DIALECT_ONLY if d in by_d]
-    for _ in range(reps):
-        means = {}
-        for d in ["MSA"]+dialects:
-            v = by_d[d]; means[d] = sum(v[rng.randrange(len(v))] for _ in v)/len(v)
-        gaps.append(100*(means["MSA"]-min(means[d] for d in dialects)))
+    if not dialects: raise ValueError("at least one dialect required")
+    keys = None
+    if paired:
+        common = set(by_d["MSA"])
+        for d in dialects: common &= set(by_d[d])
+        # Paired resampling is only honest when (nearly) every item aligns.
+        if common and len(common) >= 0.9 * max(len(by_d[d]) for d in ["MSA"]+dialects):
+            keys = sorted(common, key=str)
+    gaps = []
+    if keys:
+        cols = {d: [by_d[d][k] for k in keys] for d in ["MSA"]+dialects}
+        n = len(keys)
+        for _ in range(reps):
+            idx = [rng.randrange(n) for _ in range(n)]
+            means = {d: sum(map(col.__getitem__, idx))/n for d, col in cols.items()}
+            gaps.append(100*(means["MSA"]-min(means[d] for d in dialects)))
+        method = "paired-cluster"
+    else:
+        cols = {d: list(by_d[d].values()) for d in ["MSA"]+dialects}
+        for _ in range(reps):
+            means = {d: sum(col[rng.randrange(len(col))] for _ in col)/len(col)
+                     for d, col in cols.items()}
+            gaps.append(100*(means["MSA"]-min(means[d] for d in dialects)))
+        method = "independent"
     gaps.sort()
     return {"gap_points_median": round(gaps[len(gaps)//2],2),
-            "ci95": [round(gaps[int(.025*reps)],2), round(gaps[int(.975*reps)-1],2)]}
+            "ci95": [round(gaps[int(.025*reps)],2), round(gaps[int(.975*reps)-1],2)],
+            "method": method, "n_clusters": len(keys) if keys else None}
