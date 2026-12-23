@@ -23,6 +23,7 @@ Sharif Ahmed Mohammed Musaed AL-MAHMODI.
 | Regression gate, no drop | stops at 1,830 items avg; false alarm 4.1% (within stated α=5%) |
 | Real-data audit (21,945 items) | longest-choice heuristic scores 27.6% (chance 25%); 3,135 parallel item groups; 74 exact duplicates |
 | Lexical overlap with MSA | Saudi 82.9% shared vocabulary vs Moroccan 52.4% |
+| Gap CI, paired vs independent bootstrap (0.2.0) | Items are parallel across dialects (correctness correlation vs MSA 0.76–0.91 on real items), so the gap CI now resamples item clusters, not dialects independently: known-truth coverage **96.0%** at width 6.97 pts vs independent 98.5% at 7.87 (200 trials); on real items width **1.43 vs 3.80 pts** (`scripts/paired_bootstrap_benchmark.py`, `docs/paired-bootstrap.json`) |
 
 Allocation/sequential numbers are from a simulator calibrated on the 19
 published per-dialect model profiles with modelled domain effects
@@ -32,6 +33,8 @@ not hidden.
 
 ![DHABT allocation and sequential gate](docs/screenshots/02-dhabt-allocation-gate.png)
 ![Leakage and bias audit](docs/screenshots/03-leakage-audit.png)
+![Paired bootstrap gap CI](docs/screenshots/04-paired-bootstrap.png)
+*PIL rendering of the real benchmark output in `docs/paired-bootstrap.json`.*
 
 ## Why this exists
 
@@ -51,7 +54,7 @@ it inflates your numbers.
 Dataset registry + ingest (JSONL, Hugging Face) · leakage/bias audit ·
 model adapters (built-in baselines, recorded predictions from any LLM,
 OpenAI-compatible HTTP endpoint) · per-dialect/domain scoring with Wilson
-CIs, McNemar paired tests, bootstrap gap CIs · **DHABT** allocation and
+CIs, McNemar paired tests, paired-cluster bootstrap gap CIs · **DHABT** allocation and
 sequential regression gate · background worker queue · SQLite store with
 audit log and dataset fingerprints · Arabic RTL operations console ·
 Python SDK · CLI · Docker Compose self-hosting · token auth · `/health`
