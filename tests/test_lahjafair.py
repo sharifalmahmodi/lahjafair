@@ -5,7 +5,8 @@ from lahjafair.text import normalize_arabic, tokens, lexical_overlap
 from lahjafair.scoring import score_predictions, wilson, mcnemar, bootstrap_gap_ci
 from lahjafair.dhabt import allocate, stratified_estimate, shrink_estimates, SequentialGate
 from lahjafair.ingest import audit_items, load_jsonl, dump_jsonl
-from lahjafair.models import LongestChoice, KeywordOverlap, RecordedPredictions
+from lahjafair.models import (LongestChoice, KeywordOverlap, RecordedPredictions,
+                             PredictionIdentityError, prediction_key)
 from lahjafair.store import Store
 from lahjafair.worker import process_one
 from lahjafair.report import arabic_report
@@ -108,8 +109,34 @@ def test_models():
     items = sample_items()
     assert len(LongestChoice().predict(items)) == len(items)
     assert len(KeywordOverlap(True).predict(items)) == len(items)
-    rec = RecordedPredictions({f"{it.qid}|{it.dialect}": it.answer for it in items})
+    rec = RecordedPredictions({prediction_key(it): it.answer for it in items})
     assert rec.predict(items) == [it.answer for it in items]
+    assert rec.key_forms["canonical"] == len(items)
+
+def test_recorded_prediction_identity():
+    # qid repeats across domains: legacy qid|dialect cannot identify an item
+    items = [Item("MSA", "1", "q1", ["a", "b"], 0, "algebra"),
+             Item("MSA", "1", "q2", ["a", "b"], 1, "anatomy")]
+    try:
+        RecordedPredictions({"1|MSA": 0}).predict(items); assert False
+    except PredictionIdentityError: pass
+    rec = RecordedPredictions({"algebra|1|MSA": 0, "anatomy|1|MSA": 1})
+    assert rec.predict(items) == [0, 1]
+    # legacy keys still work when they match exactly one item
+    assert RecordedPredictions({"1|MSA": 1}).predict(items[:1]) == [1]
+    assert RecordedPredictions({"1": 1}).predict(items[:1]) == [1]
+    # missing predictions are refused, not defaulted to choice 0
+    try:
+        RecordedPredictions({"algebra|1|MSA": 0}).predict(items); assert False
+    except PredictionIdentityError: pass
+    rec = RecordedPredictions({"algebra|1|MSA": 0}, allow_missing=True)
+    assert rec.predict(items) == [0, 0] and rec.missing == 1
+    # invalid values are refused
+    for bad in (2, -1, "1", 1.0, True):
+        try:
+            RecordedPredictions({"algebra|1|MSA": bad,
+                                 "anatomy|1|MSA": 1}).predict(items); assert False
+        except PredictionIdentityError: pass
 
 def test_store_worker_roundtrip():
     with tempfile.TemporaryDirectory() as td:
