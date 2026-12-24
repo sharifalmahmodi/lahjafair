@@ -1,8 +1,8 @@
 """Command-line interface."""
-import argparse, json, os, collections
+import argparse, json, os, sys, collections
 from .store import Store
 from .ingest import load_jsonl, fetch_hf_rows, audit_items, dump_jsonl
-from .models import ADAPTERS, RecordedPredictions
+from .models import ADAPTERS, RecordedPredictions, PredictionIdentityError
 from .scoring import score_predictions, bootstrap_gap_ci
 from .dhabt import allocate
 from .domain import ARABIC_VARIETIES, PUBLISHED_AVERAGE
@@ -18,6 +18,8 @@ def main(argv=None):
     p = sub.add_parser("evaluate"); p.add_argument("name")
     p.add_argument("--adapter", default="longest", choices=list(ADAPTERS)+["recorded"])
     p.add_argument("--predictions"); p.add_argument("--report-ar", action="store_true")
+    p.add_argument("--allow-missing-predictions", action="store_true",
+                   help="default items without a recorded prediction to choice 0 (counted in the report)")
     p = sub.add_parser("allocate"); p.add_argument("name"); p.add_argument("--budget", type=int, required=True)
     p.add_argument("--method", default="dhabt", choices=["dhabt","uniform","neyman"])
     p = sub.add_parser("serve"); p.add_argument("--host", default="127.0.0.1"); p.add_argument("--port", type=int, default=8765)
@@ -37,11 +39,17 @@ def main(argv=None):
         items = store.get_items(args.name)
         if args.adapter == "recorded":
             mapping = json.load(open(args.predictions, encoding="utf-8"))
-            adapter = RecordedPredictions(mapping)
+            adapter = RecordedPredictions(
+                mapping, allow_missing=args.allow_missing_predictions)
         else:
             adapter = ADAPTERS[args.adapter]()
-        preds = adapter.predict(items)
+        try:
+            preds = adapter.predict(items)
+        except PredictionIdentityError as e:
+            print(f"prediction identity error: {e}", file=sys.stderr); sys.exit(3)
         report = score_predictions(items, preds)
+        if args.adapter == "recorded":
+            report["prediction_keys"] = adapter.key_forms
         store.add_run(args.name, adapter.name, report)
         if args.report_ar: print(arabic_report(report, adapter.name))
         else: print(json.dumps(report, ensure_ascii=False, indent=1))

@@ -33,18 +33,81 @@ class KeywordOverlap:
             preds.append(max(range(len(scores)), key=lambda i: scores[i]))
         return preds
 
+class PredictionIdentityError(ValueError):
+    """A recorded-prediction key cannot be matched to exactly one item."""
+
+def prediction_key(item):
+    """Canonical recorded-prediction key: ``domain|qid|dialect``.
+
+    qid alone does not identify an item: in DialectalArabicMMLU the same
+    qid recurs across domains (100 qids x 32 domains), so the pre-0.3.0
+    ``qid|dialect`` key silently overwrote predictions for other domains.
+    """
+    return f"{item.domain}|{item.qid}|{item.dialect}"
+
 class RecordedPredictions:
-    """Predictions produced elsewhere (any LLM) imported as {qid|dialect: idx}."""
-    def __init__(self, mapping, name="recorded"):
+    """Predictions produced elsewhere (any LLM), keyed by prediction_key().
+
+    Legacy ``qid|dialect`` and bare-``qid`` keys are accepted only when they
+    match exactly one item in the set being scored; an ambiguous legacy key
+    is refused rather than guessed. Missing predictions are refused by
+    default (they used to default silently to choice 0); pass
+    ``allow_missing=True`` to opt into that default explicitly, in which
+    case ``self.missing`` counts them. Values must be integer choice
+    indices inside the item's choice range.
+    """
+    def __init__(self, mapping, name="recorded", allow_missing=False):
         self.mapping, self.name = mapping, name
+        self.allow_missing = allow_missing
+        self.missing = 0
+        self.key_forms = {"canonical": 0, "legacy_qid_dialect": 0,
+                          "legacy_qid": 0, "missing": 0}
+    def _value(self, key, item):
+        v = self.mapping[key]
+        if isinstance(v, bool) or not isinstance(v, int):
+            raise PredictionIdentityError(
+                f"prediction for {key!r} is {v!r}, not an integer choice index")
+        if not 0 <= v < len(item.choices):
+            raise PredictionIdentityError(
+                f"prediction for {key!r} is {v}, outside 0..{len(item.choices)-1}")
+        return v
     def predict(self, items):
-        preds, missing = [], 0
+        legacy, bare = {}, {}
         for it in items:
-            key = f"{it.qid}|{it.dialect}"
-            if key in self.mapping: preds.append(int(self.mapping[key]))
-            elif it.qid in self.mapping: preds.append(int(self.mapping[it.qid]))
-            else: preds.append(0); missing += 1
-        self.missing = missing
+            legacy.setdefault(f"{it.qid}|{it.dialect}", set()).add(prediction_key(it))
+            bare.setdefault(it.qid, set()).add(prediction_key(it))
+        preds, missing_keys = [], []
+        self.key_forms = {"canonical": 0, "legacy_qid_dialect": 0,
+                          "legacy_qid": 0, "missing": 0}
+        for it in items:
+            key = prediction_key(it)
+            if key in self.mapping:
+                preds.append(self._value(key, it)); self.key_forms["canonical"] += 1
+                continue
+            matched = False
+            for form, cand, table in (
+                    ("legacy_qid_dialect", f"{it.qid}|{it.dialect}", legacy),
+                    ("legacy_qid", it.qid, bare)):
+                if cand in self.mapping:
+                    n = len(table[cand])
+                    if n > 1:
+                        raise PredictionIdentityError(
+                            f"legacy prediction key {cand!r} matches {n} different "
+                            f"items (qid repeats across domains/dialects); use "
+                            f"canonical domain|qid|dialect keys, e.g. {key!r}")
+                    preds.append(self._value(cand, it)); self.key_forms[form] += 1
+                    matched = True
+                    break
+            if not matched:
+                missing_keys.append(key); preds.append(0)
+                self.key_forms["missing"] += 1
+        self.missing = len(missing_keys)
+        if missing_keys and not self.allow_missing:
+            raise PredictionIdentityError(
+                f"{len(missing_keys)} of {len(items)} items have no recorded "
+                f"prediction (first: {missing_keys[:5]}); refusing to default "
+                f"them to choice 0 — supply canonical domain|qid|dialect keys "
+                f"or pass allow_missing=True / --allow-missing-predictions")
         return preds
 
 class HTTPEndpoint:
