@@ -1,0 +1,66 @@
+{
+ "n_items": 21945,
+ "domains": 32,
+ "unique_qids": 100,
+ "key_collisions": {
+  "qid": {
+   "unique_keys": 100,
+   "max_multiplicity": 224,
+   "items_in_colliding_keys": 21945,
+   "colliding_share": 1.0
+  },
+  "qid|dialect": {
+   "unique_keys": 700,
+   "max_multiplicity": 32,
+   "items_in_colliding_keys": 21945,
+   "colliding_share": 1.0
+  },
+  "domain|qid|dialect": {
+   "unique_keys": 21945,
+   "max_multiplicity": 1,
+   "items_in_colliding_keys": 0,
+   "colliding_share": 0.0
+  }
+ },
+ "oracle_accuracy_legacy_keys": 0.2775,
+ "oracle_accuracy_canonical_keys": 1.0,
+ "legacy_mapping_size": 700,
+ "longest_choice_direct_accuracy": 0.2755,
+ "longest_choice_legacy_imported_accuracy": 0.2423,
+ "longest_choice_predictions_changed_share": 0.7309,
+ "longest_choice_by_dialect": {
+  "EGY": {
+   "direct": 0.2785,
+   "legacy_imported": 0.2491
+  },
+  "ENG": {
+   "direct": 0.2718,
+   "legacy_imported": 0.2322
+  },
+  "KSA": {
+   "direct": 0.2791,
+   "legacy_imported": 0.2418
+  },
+  "MAG": {
+   "direct": 0.275,
+   "legacy_imported": 0.2469
+  },
+  "MSA": {
+   "direct": 0.2781,
+   "legacy_imported": 0.2418
+  },
+  "SYR": {
+   "direct": 0.2746,
+   "legacy_imported": 0.2415
+  },
+  "UAE": {
+   "direct": 0.2711,
+   "legacy_imported": 0.2427
+  }
+ },
+ "canonical_reproduces_direct_exactly": true,
+ "ambiguous_legacy_key_refused": true,
+ "missing_prediction_refused_by_default": true,
+ "out_of_range_prediction_refused": true,
+ "non_integer_prediction_refused": true
+}
