@@ -23,6 +23,7 @@ Sharif Ahmed Mohammed Musaed AL-MAHMODI.
 | Regression gate, no drop | stops at 1,830 items avg; false alarm 4.1% (within stated α=5%) |
 | Real-data audit (21,945 items) | longest-choice heuristic scores 27.6% (chance 25%); 3,135 parallel item groups; 74 exact duplicates |
 | Lexical overlap with MSA | Saudi 82.9% shared vocabulary vs Moroccan 52.4% |
+| Recorded-prediction identity (0.3.0) | qid repeats across domains (100 qids x 32 domains), so the old `qid\|dialect` import key collided on **100%** of the 21,945 real items: an oracle imported through it scored **27.8%**, longest-choice predictions changed on **73.1%** of items (27.55% -> 24.23%). Canonical key is now `domain\|qid\|dialect`; ambiguous legacy keys and missing predictions are refused, not guessed (`scripts/prediction_identity_benchmark.py`, `docs/prediction-identity.json`) |
 | Gap CI, paired vs independent bootstrap (0.2.0) | Items are parallel across dialects (correctness correlation vs MSA 0.76–0.91 on real items), so the gap CI now resamples item clusters, not dialects independently: known-truth coverage **96.0%** at width 6.97 pts vs independent 98.5% at 7.87 (200 trials); on real items width **1.43 vs 3.80 pts** (`scripts/paired_bootstrap_benchmark.py`, `docs/paired-bootstrap.json`) |
 
 Allocation/sequential numbers are from a simulator calibrated on the 19
@@ -35,6 +36,8 @@ not hidden.
 ![Leakage and bias audit](docs/screenshots/03-leakage-audit.png)
 ![Paired bootstrap gap CI](docs/screenshots/04-paired-bootstrap.png)
 *PIL rendering of the real benchmark output in `docs/paired-bootstrap.json`.*
+![Recorded-prediction identity](docs/screenshots/05-prediction-identity.png)
+*PIL rendering of the real benchmark output in `docs/prediction-identity.json`.*
 
 ## Why this exists
 
@@ -72,7 +75,9 @@ lahjafair serve                           # Arabic console at 127.0.0.1:8765
 ```
 
 Evaluate your own model by importing its predictions
-(`--adapter recorded --predictions preds.json`, keys `qid|dialect`) or via
+(`--adapter recorded --predictions preds.json`, keys
+`domain|qid|dialect` — qid alone repeats across domains; ambiguous legacy
+keys and missing predictions are refused, see 0.3.0 above) or via
 an OpenAI-compatible endpoint adapter. API keys are read from the
 environment by the caller and never stored.
 
