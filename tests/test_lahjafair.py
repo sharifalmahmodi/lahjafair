@@ -3,7 +3,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from lahjafair.domain import Item, PUBLISHED_PROFILES, PUBLISHED_AVERAGE
 from lahjafair.text import normalize_arabic, tokens, lexical_overlap
 from lahjafair.scoring import score_predictions, wilson, mcnemar, bootstrap_gap_ci
-from lahjafair.dhabt import allocate, stratified_estimate, shrink_estimates, SequentialGate
+from lahjafair.dhabt import (allocate, stratified_estimate, shrink_estimates,
+                             SequentialGate, AllocationInfeasibleError)
 from lahjafair.ingest import audit_items, load_jsonl, dump_jsonl
 from lahjafair.models import (LongestChoice, KeywordOverlap, RecordedPredictions,
                              PredictionIdentityError, prediction_key)
@@ -226,3 +227,57 @@ def test_bootstrap_falls_back_when_unaligned():
             preds.append(0 if i % 2 else 1)
     ci = bootstrap_gap_ci(items, preds, reps=100)
     assert ci["method"] == "independent" and ci["n_clusters"] is None
+
+
+def test_allocation_feasibility_contract():
+    st = strata()  # 192 strata, population 192*98 = 18816
+    pop = sum(s["n_pop"] for s in st)
+    # budget above population is refused, not filled with phantom items
+    for budget in (pop + 1, pop * 2, 50000):
+        try:
+            allocate(st, budget); assert False
+        except AllocationInfeasibleError as e:
+            assert "exceeds the total population" in str(e)
+    # exactly the population is feasible and exact
+    alloc = allocate(st, pop)
+    assert sum(alloc) == pop and all(a == s["n_pop"] for a, s in zip(alloc, st))
+    # infeasible dialect floors are refused by name
+    try:
+        allocate(st, 2000, dialect_floor=0.25); assert False
+    except AllocationInfeasibleError as e:
+        assert "dialect floors sum" in str(e)
+    # a dialect smaller than its floor saturates at its whole population
+    tiny = [{"dialect": d, "domain": "x", "n_pop": n, "pilot_p": .5, "pilot_n": 30}
+            for d, n in (("MSA", 1000), ("EGY", 1000), ("MAG", 10))]
+    alloc = allocate(tiny, 1000)
+    assert alloc[2] == 10 and sum(alloc) == 1000
+    # invalid inputs are refused by name, not silently accepted / raw crash
+    bad = [dict(st[0], n_pop=-5), dict(st[0], pilot_p=1.7),
+           dict(st[0], pilot_p=float("nan"))]
+    for first in bad:
+        try:
+            allocate([first] + st[1:], 1400); assert False
+        except AllocationInfeasibleError: pass
+    for kwargs in ({"costs": {"MAG": 0}}, {"costs": {"MAG": -1}},
+                   {"dialect_floor": 1.5}):
+        try:
+            allocate(st, 1400, **kwargs); assert False
+        except AllocationInfeasibleError: pass
+    for budget in (-100, 1400.5):
+        try:
+            allocate(st, budget); assert False
+        except AllocationInfeasibleError: pass
+    # feasible allocations still satisfy every constraint, all methods
+    for method in ("dhabt", "uniform", "neyman"):
+        alloc = allocate(st, 1400, method=method)
+        assert sum(alloc) == 1400
+        assert all(2 <= a <= s["n_pop"] for a, s in zip(alloc, st))
+
+def test_worker_allocate_over_population_fails_by_name():
+    with tempfile.TemporaryDirectory() as td:
+        store = Store(os.path.join(td, "t.db"))
+        store.add_dataset("demo", sample_items())  # 60 items
+        store.enqueue("allocate", {"dataset": "demo", "budget": 10000})
+        out = process_one(store)
+        assert out["status"] == "failed"
+        assert "exceeds the total population" in out["error"]
