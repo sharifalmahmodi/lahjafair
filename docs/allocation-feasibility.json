@@ -1,0 +1,195 @@
+{
+ "items": 21945,
+ "strata": 192,
+ "arabic_population": 18810,
+ "dialects": [
+  "EGY",
+  "KSA",
+  "MAG",
+  "MSA",
+  "SYR",
+  "UAE"
+ ],
+ "b1_over_population": [
+  {
+   "budget": 18811,
+   "legacy_outcome": "returned",
+   "new_outcome": "refused_named",
+   "legacy_sum": 18811,
+   "legacy_strata_over_cap": 1,
+   "legacy_phantom_items": 1,
+   "legacy_violations": [
+    "1 strata over population cap"
+   ],
+   "new_error": "budget 18811 exceeds the total population 18810 across 192 strata; an allocation cannot invent 1 items that do not exist — lower the budget or add items"
+  },
+  {
+   "budget": 20691,
+   "legacy_outcome": "returned",
+   "new_outcome": "refused_named",
+   "legacy_sum": 19002,
+   "legacy_strata_over_cap": 192,
+   "legacy_phantom_items": 192,
+   "legacy_violations": [
+    "sum 19002 != budget 20691",
+    "192 strata over population cap"
+   ],
+   "new_error": "budget 20691 exceeds the total population 18810 across 192 strata; an allocation cannot invent 1881 items that do not exist — lower the budget or add items"
+  },
+  {
+   "budget": 37620,
+   "legacy_outcome": "returned",
+   "new_outcome": "refused_named",
+   "legacy_sum": 19002,
+   "legacy_strata_over_cap": 192,
+   "legacy_phantom_items": 192,
+   "legacy_violations": [
+    "sum 19002 != budget 37620",
+    "192 strata over population cap",
+    "EGY 3167 < floor 3762",
+    "KSA 3167 < floor 3762",
+    "MAG 3167 < floor 3762",
+    "MSA 3167 < floor 3762",
+    "SYR 3167 < floor 3762",
+    "UAE 3167 < floor 3762"
+   ],
+   "new_error": "budget 37620 exceeds the total population 18810 across 192 strata; an allocation cannot invent 18810 items that do not exist — lower the budget or add items"
+  },
+  {
+   "budget": 50000,
+   "legacy_outcome": "returned",
+   "new_outcome": "refused_named",
+   "legacy_sum": 19002,
+   "legacy_strata_over_cap": 192,
+   "legacy_phantom_items": 192,
+   "legacy_violations": [
+    "sum 19002 != budget 50000",
+    "192 strata over population cap",
+    "EGY 3167 < floor 5000",
+    "KSA 3167 < floor 5000",
+    "MAG 3167 < floor 5000",
+    "MSA 3167 < floor 5000",
+    "SYR 3167 < floor 5000",
+    "UAE 3167 < floor 5000"
+   ],
+   "new_error": "budget 50000 exceeds the total population 18810 across 192 strata; an allocation cannot invent 31190 items that do not exist — lower the budget or add items"
+  }
+ ],
+ "b2_infeasible_floor": [
+  {
+   "case": "real strata, floor 0.25 x 6 dialects, budget 2000",
+   "legacy_outcome": "returned",
+   "new_outcome": "refused_named",
+   "legacy_violations": [
+    "EGY 279 < floor 500",
+    "KSA 279 < floor 500",
+    "MAG 474 < floor 500",
+    "MSA 412 < floor 500",
+    "SYR 277 < floor 500",
+    "UAE 279 < floor 500"
+   ],
+   "new_error": "dialect floors sum to 3000 items (25% x 6 dialects), above budget 2000; lower dialect_floor"
+  },
+  {
+   "case": "real strata, floor 0.20 x 6 dialects, budget 1400",
+   "legacy_outcome": "returned",
+   "new_outcome": "refused_named",
+   "legacy_violations": [
+    "EGY 256 < floor 280",
+    "KSA 191 < floor 280",
+    "SYR 191 < floor 280",
+    "UAE 191 < floor 280"
+   ],
+   "new_error": "dialect floors sum to 1680 items (20% x 6 dialects), above budget 1400; lower dialect_floor"
+  },
+  {
+   "case": "synthetic tiny MAG (pop 10), floor 0.10, budget 1000",
+   "legacy_outcome": "returned",
+   "new_outcome": "returned",
+   "legacy_violations": [
+    "MAG 10 < floor 100"
+   ]
+  }
+ ],
+ "b3_invalid_inputs": [
+  {
+   "case": "n_pop = -5",
+   "legacy_outcome": "returned",
+   "legacy_error": null,
+   "new_outcome": "refused_named",
+   "new_error": "stratum EGY/abstract_algebra has n_pop -5, not a non-negative integer"
+  },
+  {
+   "case": "pilot_p = 1.7",
+   "legacy_outcome": "returned",
+   "legacy_error": null,
+   "new_outcome": "refused_named",
+   "new_error": "stratum EGY/abstract_algebra has pilot_p 1.7, outside [0, 1]"
+  },
+  {
+   "case": "pilot_p = NaN",
+   "legacy_outcome": "raw_crash",
+   "legacy_error": "ValueError: cannot convert float NaN to integer",
+   "new_outcome": "refused_named",
+   "new_error": "stratum EGY/abstract_algebra has pilot_p nan, outside [0, 1]"
+  },
+  {
+   "case": "cost MAG = 0",
+   "legacy_outcome": "raw_crash",
+   "legacy_error": "ZeroDivisionError: float division by zero",
+   "new_outcome": "refused_named",
+   "new_error": "cost for 'MAG' is 0, not a finite positive number"
+  },
+  {
+   "case": "cost MAG = -1",
+   "legacy_outcome": "raw_crash",
+   "legacy_error": "ValueError: math domain error",
+   "new_outcome": "refused_named",
+   "new_error": "cost for 'MAG' is -1, not a finite positive number"
+  },
+  {
+   "case": "dialect_floor = 1.5",
+   "legacy_outcome": "returned",
+   "legacy_error": null,
+   "new_outcome": "refused_named",
+   "new_error": "dialect_floor 1.5 is outside [0, 1]"
+  },
+  {
+   "case": "budget = -100",
+   "legacy_outcome": "raw_crash",
+   "legacy_error": "ValueError: budget smaller than number of strata",
+   "new_outcome": "refused_named",
+   "new_error": "budget -100 is not a non-negative integer"
+  },
+  {
+   "case": "budget = 1400.5",
+   "legacy_outcome": "raw_crash",
+   "legacy_error": "TypeError: slice indices must be integers or None or have an __index__ method",
+   "new_outcome": "refused_named",
+   "new_error": "budget 1400.5 is not a non-negative integer"
+  }
+ ],
+ "b4_clean_control": {
+  "cases": 38,
+  "identical_where_legacy_valid": 38,
+  "legacy_violating_but_feasible_repaired": 0,
+  "repair_detail": []
+ },
+ "b5_worker": {
+  "budget": 23810,
+  "status": "failed",
+  "error": "budget 23810 exceeds the total population 18810 across 192 strata; an allocation cannot invent 5000 items that do not exist — lower the budget or add items"
+ },
+ "bars": {
+  "B1": false,
+  "B2": false,
+  "B3": true,
+  "B4": true,
+  "B5": true
+ },
+ "bar_notes": {
+  "B1": "Did NOT trip as preregistered: at budget = population + 1 the legacy sum equals the budget, but one stratum is allocated one phantom item over its cap. The other three swept budgets violate both sum and caps. All four invent items; new code refuses all four by name.",
+  "B2": "Partially tripped / design deviation, declared: aggregate-impossible floors (0.25 and 0.20 x 6 dialects) are refused by name as preregistered, but the tiny-dialect case is NOT refused. A pre-existing test enshrines saturation (a dialect smaller than its floor is allocated its whole population), which on reflection is the correct contract; 0.4.0 documents it instead of breaking it. B2 therefore records false as written.",
+  "B4": "Integer rounding dropping a dialect below its floor never occurred in the 38 feasible cases; the repair path is defensive and covered by unit tests, not by this sweep."
+ }
+}

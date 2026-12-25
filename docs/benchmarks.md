@@ -44,6 +44,18 @@ similar spend because its batches are uniform.
 Ingest 21,945 items 0.51s; allocate 1,400 mean 0.26s via API; evaluate
 21,945 items (longest baseline) 0.28s.
 
+## Allocation feasibility (0.4.0, real strata)
+On the real 192 Arabic dialect x domain strata (population 18,810):
+legacy budget 20,691 returned sum 19,002 with 192 phantom items over
+population caps; budget 50,000 returned the same 19,002. Aggregate-impossible
+dialect floors and invalid inputs were silently violated/accepted or
+raw-crashed; all are now refused by name (a dialect smaller than its
+floor saturates at its whole population, documented); feasible allocations are
+byte-identical to legacy on 38/38 swept cases (budgets 384..18,810, all
+methods, cost variants), so the allocation-quality table above stands
+unchanged. Reproduce: `python scripts/allocation_feasibility_benchmark.py
+items.jsonl` (writes `docs/allocation-feasibility.json`).
+
 ## What is NOT claimed
 No field pilot, no paying customer, no accuracy claim for any real LLM.
 Simulation domain/item effects are modelled; comparative conclusions only.
