@@ -1,4 +1,25 @@
 # Changelog
+## 0.4.0 — 2026-12-25
+- Allocation feasibility contract. `allocate()` stated sum == budget,
+  a_s <= n_pop and a per-dialect floor but validated none of them: on the
+  real 192 Arabic strata (population 18,810), a budget of 20,691 returned
+  sum 19,002 with all 192 strata allocated one phantom item over their
+  population cap, and budget 50,000 returned the same 19,002 — silently,
+  as a successful CLI/worker allocation. Aggregate-impossible dialect floors
+  (0.25 x 6 dialects) were likewise violated silently (a dialect smaller
+  than its floor saturates at its whole population — kept, now documented), negative n_pop returned a negative
+  allocation, pilot_p outside [0, 1] was silently clamped, and
+  non-positive costs crashed with raw ZeroDivisionError/math-domain
+  errors. Such requests are now refused with `AllocationInfeasibleError`
+  naming the constraint (CLI exits 3; worker jobs fail by name); integer
+  rounding is cap-aware and repairs dialect floors. Feasible allocations
+  are unchanged: byte-identical to legacy on all 38 swept feasible cases
+  (budgets 384..18,810, all methods, cost variants), so headline
+  allocation numbers stand. Pre-registered benchmark:
+  `scripts/allocation_feasibility_benchmark.py`,
+  `docs/allocation-feasibility.json` (bar B1 did not trip as written at
+  budget = population + 1 — sum matched, one phantom item; recorded in
+  the JSON).
 ## 0.3.0 — 2026-12-24
 - Recorded-prediction identity contract. The pre-0.3.0 key `qid|dialect`
   omitted the domain, but qid repeats across domains: on the real

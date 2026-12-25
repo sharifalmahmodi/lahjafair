@@ -25,6 +25,7 @@ Sharif Ahmed Mohammed Musaed AL-MAHMODI.
 | Lexical overlap with MSA | Saudi 82.9% shared vocabulary vs Moroccan 52.4% |
 | Recorded-prediction identity (0.3.0) | qid repeats across domains (100 qids x 32 domains), so the old `qid\|dialect` import key collided on **100%** of the 21,945 real items: an oracle imported through it scored **27.8%**, longest-choice predictions changed on **73.1%** of items (27.55% -> 24.23%). Canonical key is now `domain\|qid\|dialect`; ambiguous legacy keys and missing predictions are refused, not guessed (`scripts/prediction_identity_benchmark.py`, `docs/prediction-identity.json`) |
 | Gap CI, paired vs independent bootstrap (0.2.0) | Items are parallel across dialects (correctness correlation vs MSA 0.76–0.91 on real items), so the gap CI now resamples item clusters, not dialects independently: known-truth coverage **96.0%** at width 6.97 pts vs independent 98.5% at 7.87 (200 trials); on real items width **1.43 vs 3.80 pts** (`scripts/paired_bootstrap_benchmark.py`, `docs/paired-bootstrap.json`) |
+| Allocation feasibility (0.4.0) | `allocate()` stated sum = budget, per-stratum population caps and a dialect floor but validated none: on the real 192 Arabic strata (population 18,810) budget 20,691 returned sum **19,002** with **192 phantom items** over cap, budget 50,000 the same 19,002, silently. Aggregate-impossible floors and invalid inputs (negative `n_pop`, `pilot_p` outside [0,1], non-positive costs) are now refused by name; a dialect smaller than its floor saturates at its whole population (documented) (`AllocationInfeasibleError`, CLI exit 3); feasible allocations are byte-identical on all 38 swept cases (`scripts/allocation_feasibility_benchmark.py`, `docs/allocation-feasibility.json`) |
 
 Allocation/sequential numbers are from a simulator calibrated on the 19
 published per-dialect model profiles with modelled domain effects
@@ -38,6 +39,8 @@ not hidden.
 *PIL rendering of the real benchmark output in `docs/paired-bootstrap.json`.*
 ![Recorded-prediction identity](docs/screenshots/05-prediction-identity.png)
 *PIL rendering of the real benchmark output in `docs/prediction-identity.json`.*
+![Allocation feasibility](docs/screenshots/06-allocation-feasibility.png)
+*PIL rendering of the real benchmark output in `docs/allocation-feasibility.json`.*
 
 ## Why this exists
 
