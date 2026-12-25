@@ -25,6 +25,14 @@ Complexity: O(S log S) per allocation for S strata; O(B_batch) per gate step.
 import math, collections
 from .domain import ARABIC_VARIETIES, DIALECT_ONLY
 
+class AllocationInfeasibleError(ValueError):
+    """The requested allocation cannot satisfy its stated constraints.
+
+    Raised instead of silently returning an allocation that invents items
+    beyond the population, misses the budget, or violates a dialect floor
+    (the pre-0.4.0 behaviour), and for invalid allocation inputs.
+    """
+
 def _shrink(pilot_p, pilot_n, pooled_p, strength=30.0):
     """Shrink a pilot stratum accuracy toward the pooled value."""
     if pilot_n <= 0: return pooled_p
@@ -35,9 +43,81 @@ def allocate(strata, budget, method="dhabt", dialect_floor=0.10,
              worst_weight=3.0, msa_weight=2.0, gap_weight=1.0,
              min_per_stratum=2, costs=None, shrink=True):
     """strata: list of dicts {dialect, domain, n_pop, pilot_p, pilot_n}.
-    Returns list of integer allocations aligned with strata."""
+    Returns list of integer allocations aligned with strata.
+
+    Feasibility contract (0.4.0): the returned allocation always satisfies
+    sum == budget, min(min_per_stratum, n_pop) <= a_s <= n_pop, and (for
+    method="dhabt") each dialect receives at least
+    ceil(dialect_floor * budget) items, capped at that dialect's whole
+    population when the dialect is smaller than its floor (saturation).
+    A request that cannot satisfy those constraints — budget above the
+    total population, or dialect floors summing above the budget — is refused
+    with AllocationInfeasibleError naming the constraint, as are invalid
+    inputs (negative n_pop, pilot_p outside [0, 1], non-positive costs,
+    NaN/inf values). Pre-0.4.0 such requests silently returned
+    allocations that invented items beyond the population or violated
+    the floor.
+    """
+    def _is_int(x): return isinstance(x, int) and not isinstance(x, bool)
+    def _finite(x): return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+    if not strata: raise AllocationInfeasibleError("no strata supplied")
+    if not _is_int(budget) or budget < 0:
+        raise AllocationInfeasibleError(f"budget {budget!r} is not a non-negative integer")
+    if method not in ("dhabt", "uniform", "neyman"):
+        raise ValueError(f"unknown method {method}")
+    if not _finite(dialect_floor) or not 0 <= dialect_floor <= 1:
+        raise AllocationInfeasibleError(f"dialect_floor {dialect_floor!r} is outside [0, 1]")
+    if not _is_int(min_per_stratum) or min_per_stratum < 0:
+        raise AllocationInfeasibleError(f"min_per_stratum {min_per_stratum!r} is not a non-negative integer")
+    for name, w in (("worst_weight", worst_weight), ("msa_weight", msa_weight),
+                    ("gap_weight", gap_weight)):
+        if not _finite(w) or w < 0:
+            raise AllocationInfeasibleError(f"{name} {w!r} is not a finite non-negative number")
+    for d, c in (costs or {}).items():
+        if not _finite(c) or c <= 0:
+            raise AllocationInfeasibleError(f"cost for {d!r} is {c!r}, not a finite positive number")
+    for s in strata:
+        if not _is_int(s["n_pop"]) or s["n_pop"] < 0:
+            raise AllocationInfeasibleError(
+                f"stratum {s.get('dialect')}/{s.get('domain')} has n_pop {s['n_pop']!r}, "
+                "not a non-negative integer")
+        if not _finite(s["pilot_p"]) or not 0 <= s["pilot_p"] <= 1:
+            raise AllocationInfeasibleError(
+                f"stratum {s.get('dialect')}/{s.get('domain')} has pilot_p {s['pilot_p']!r}, "
+                "outside [0, 1]")
+        pn = s.get("pilot_n", 0)
+        if not _finite(pn) or pn < 0:
+            raise AllocationInfeasibleError(
+                f"stratum {s.get('dialect')}/{s.get('domain')} has pilot_n {pn!r}, "
+                "not a finite non-negative number")
     S = len(strata)
-    if budget < S: raise ValueError("budget smaller than number of strata")
+    total_pop = sum(s["n_pop"] for s in strata)
+    if budget > total_pop:
+        raise AllocationInfeasibleError(
+            f"budget {budget} exceeds the total population {total_pop} across "
+            f"{S} strata; an allocation cannot invent {budget - total_pop} items "
+            "that do not exist — lower the budget or add items")
+    stratum_floors = [min(min_per_stratum, s["n_pop"]) for s in strata]
+    if budget < sum(stratum_floors):
+        raise AllocationInfeasibleError(
+            f"budget {budget} is below the stratum floors "
+            f"({sum(stratum_floors)} = {min_per_stratum} per stratum, capped by population)")
+    if budget < S: raise AllocationInfeasibleError("budget smaller than number of strata")
+    floor_items = {}
+    if method == "dhabt" and dialect_floor > 0:
+        need = math.ceil(dialect_floor * budget - 1e-9)
+        for d in sorted(set(s["dialect"] for s in strata)):
+            pop_d = sum(s["n_pop"] for s in strata if s["dialect"] == d)
+            others_floor = sum(f for f, s in zip(stratum_floors, strata) if s["dialect"] != d)
+            # A dialect smaller than its floor saturates: it is allocated
+            # its whole population (the pre-0.4.0 behaviour, kept and now
+            # documented) rather than refusing an otherwise sound request.
+            floor_items[d] = min(need, pop_d, budget - others_floor)
+        if need * len(floor_items) > budget:
+            raise AllocationInfeasibleError(
+                f"dialect floors sum to {need * len(floor_items)} items "
+                f"({dialect_floor:.0%} x {len(floor_items)} dialects), above budget {budget}; "
+                "lower dialect_floor")
     pooled = (sum(s["pilot_p"]*max(s.get("pilot_n",0),0) for s in strata) /
               max(1, sum(max(s.get("pilot_n",0),0) for s in strata))) if any(s.get("pilot_n") for s in strata) else 0.5
     dialects = sorted(set(s["dialect"] for s in strata))
@@ -104,11 +184,39 @@ def allocate(strata, budget, method="dhabt", dialect_floor=0.10,
                 j = max(room, key=lambda k: weights[k])
                 move = min(move, strata[j]["n_pop"]-alloc[j])
                 alloc[i] -= move; alloc[j] += move; need -= move
-    # integer rounding preserving the total
+    # integer rounding preserving the total and the population caps
     ints = [int(math.floor(a)) for a in alloc]
     leftover = budget - sum(ints)
     order = sorted(range(S), key=lambda i: (alloc[i]-ints[i], ((i*2654435761) % 1009)/1009), reverse=True)
-    for i in order[:leftover]: ints[i] += 1
+    for i in order:
+        if leftover <= 0: break
+        if ints[i] < strata[i]["n_pop"]:
+            ints[i] += 1; leftover -= 1
+    if leftover != 0:
+        raise AllocationInfeasibleError(
+            f"internal: could not place {leftover} of budget {budget} within population caps")
+    # rounding can drop a dialect below its floor even when the float
+    # allocation met it; move single items from dialects above their floor
+    for d, need in floor_items.items():
+        while sum(ints[i] for i, s in enumerate(strata) if s["dialect"] == d) < need:
+            by_d = collections.Counter()
+            for i, s in enumerate(strata): by_d[s["dialect"]] += ints[i]
+            donors = [i for i, s in enumerate(strata)
+                      if s["dialect"] != d and ints[i] > stratum_floors[i]
+                      and by_d[s["dialect"]] > floor_items.get(s["dialect"], 0)]
+            room = [i for i, s in enumerate(strata)
+                    if s["dialect"] == d and ints[i] < s["n_pop"]]
+            if not donors or not room:
+                raise AllocationInfeasibleError(
+                    f"dialect floor for {d} ({need} items) cannot be met together "
+                    "with the stratum floors and population caps")
+            i = max(donors, key=lambda j: ints[j])
+            j = max(room, key=lambda k: weights[k])
+            ints[i] -= 1; ints[j] += 1
+    # final verification: never return a constraint-violating allocation
+    if sum(ints) != budget or any(
+            not stratum_floors[i] <= ints[i] <= strata[i]["n_pop"] for i in range(S)):
+        raise AllocationInfeasibleError("internal: allocation violates budget/floor/cap constraints")
     return ints
 
 def stratified_estimate(strata, alloc, correct):

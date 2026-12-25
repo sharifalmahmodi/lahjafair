@@ -4,7 +4,7 @@ from .store import Store
 from .ingest import load_jsonl, fetch_hf_rows, audit_items, dump_jsonl
 from .models import ADAPTERS, RecordedPredictions, PredictionIdentityError
 from .scoring import score_predictions, bootstrap_gap_ci
-from .dhabt import allocate
+from .dhabt import allocate, AllocationInfeasibleError
 from .domain import ARABIC_VARIETIES, PUBLISHED_AVERAGE
 from .report import arabic_report
 
@@ -59,7 +59,10 @@ def main(argv=None):
         strata = [{"dialect": d, "domain": dom, "n_pop": n,
                    "pilot_p": PUBLISHED_AVERAGE.get(d, 50)/100, "pilot_n": 30}
                   for (d, dom), n in sorted(cells.items()) if d in ARABIC_VARIETIES]
-        alloc = allocate(strata, args.budget, method=args.method)
+        try:
+            alloc = allocate(strata, args.budget, method=args.method)
+        except AllocationInfeasibleError as e:
+            print(f"allocation infeasible: {e}", file=sys.stderr); sys.exit(3)
         by_d = collections.Counter()
         for s, a in zip(strata, alloc): by_d[s["dialect"]] += a
         print(json.dumps({"method": args.method, "budget": args.budget,
