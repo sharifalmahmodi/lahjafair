@@ -4,7 +4,8 @@ from lahjafair.domain import Item, PUBLISHED_PROFILES, PUBLISHED_AVERAGE
 from lahjafair.text import normalize_arabic, tokens, lexical_overlap
 from lahjafair.scoring import score_predictions, wilson, mcnemar, bootstrap_gap_ci
 from lahjafair.dhabt import (allocate, stratified_estimate, shrink_estimates,
-                             SequentialGate, AllocationInfeasibleError)
+                             SequentialGate, AllocationInfeasibleError,
+                             GateContractError)
 from lahjafair.ingest import audit_items, load_jsonl, dump_jsonl
 from lahjafair.models import (LongestChoice, KeywordOverlap, RecordedPredictions,
                              PredictionIdentityError, prediction_key)
@@ -99,6 +100,42 @@ def test_sequential_gate():
     gate3 = SequentialGate(max_items=2800)
     # naive z=2.0 early must not decide under alpha spending
     assert gate3.decide(0.04, 0.02, 350) == "CONTINUE"
+
+def test_sequential_gate_alpha_contract():
+    # alpha is honoured at every look, including the final one (0.5.0):
+    # pre-0.5.0 an alpha=0.01 gate DROPped at z=2.2 on the final look.
+    assert SequentialGate(2800, alpha=0.01).decide(0.022, 0.01, 2800) == "NO_DROP"
+    assert SequentialGate(2800, alpha=0.01).decide(0.03, 0.01, 2800) == "DROP"
+    assert abs(SequentialGate(2800, alpha=0.10).boundary_z(1.0) - 1.644854) < 1e-6
+    assert abs(SequentialGate(2800, alpha=0.001).boundary_z(1.0) - 3.290527) < 1e-6
+    assert abs(SequentialGate(2800).boundary_z(1.0) - 1.959964) < 1e-6
+    # no decision on zero items spent
+    assert SequentialGate(2800).decide(0.10, 0.005, 0) == "CONTINUE"
+
+def test_sequential_gate_terminal_latch():
+    gate = SequentialGate(2800)
+    assert gate.decide(0.10, 0.01, 350) == "DROP"
+    assert gate.decide(0.0, 0.01, 2800) == "DROP"  # extra look cannot flip
+    assert gate.looks == 1
+
+def test_sequential_gate_refuses_invalid_by_name():
+    import pytest
+    for make in (lambda: SequentialGate(0), lambda: SequentialGate(-1),
+                 lambda: SequentialGate(2800, alpha=0),
+                 lambda: SequentialGate(2800, alpha=1.5),
+                 lambda: SequentialGate(2800, min_drop=-0.5),
+                 lambda: SequentialGate(2800, min_drop=2)):
+        with pytest.raises(GateContractError):
+            make()
+    gate = SequentialGate(2800)
+    for args in ((float("nan"), 0.01, 100), (0.10, 0.0, 2800),
+                 (0.10, float("inf"), 100), (5.0, 0.01, 100),
+                 (0.10, 0.01, -1), (0.10, 0.01, 2801)):
+        with pytest.raises(GateContractError):
+            gate.decide(*args)
+    gate.decide(0.01, 0.02, 2000)
+    with pytest.raises(GateContractError):
+        gate.decide(0.01, 0.02, 100)  # items_used backwards
 
 def test_audit_detects_bias():
     items = sample_items()
