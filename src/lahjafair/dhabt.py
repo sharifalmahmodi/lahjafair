@@ -23,6 +23,7 @@ of always spending the full budget.
 Complexity: O(S log S) per allocation for S strata; O(B_batch) per gate step.
 """
 import math, collections
+from statistics import NormalDist
 from .domain import ARABIC_VARIETIES, DIALECT_ONLY
 
 class AllocationInfeasibleError(ValueError):
@@ -254,30 +255,81 @@ def shrink_estimates(estimates, strength=0.5, gap_aware=True):
         out[d] = {"accuracy": (1-lam)*v["accuracy"] + lam*pooled, "se": v["se"], "lambda": lam}
     return out
 
+class GateContractError(ValueError):
+    """A sequential-gate request violates its stated contract.
+
+    Raised instead of silently deciding at the wrong alpha, accepting
+    impossible inputs, or flipping a terminal decision on an extra look
+    (the pre-0.5.0 behaviour)."""
+
+def _gate_finite(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
 class SequentialGate:
     """Sequential regression gate with O'Brien-Fleming-style alpha spending.
 
-    Feed batches of (dialect, correct_new, n_new, correct_base, n_base) or
-    simpler per-dialect drop estimates; the gate decides DROP / NO_DROP /
+    Feed per-dialect drop estimates; the gate decides DROP / NO_DROP /
     CONTINUE for the worst dialect at controlled false-alarm rate, instead
-    of naive repeated peeking at a fixed z threshold."""
+    of naive repeated peeking at a fixed z threshold.
+
+    Contract (0.5.0): the two-sided normal base quantile is computed for
+    the requested alpha (any value in (0, 1)) and is the same at interim
+    and final looks — pre-0.5.0 every alpha != 0.05 used the alpha=0.01
+    boundary at interim looks while the final look hardcoded the
+    alpha=0.05 value, so an alpha=0.01 gate could DROP at z=2.2.
+    Constructor and decide() inputs are validated by name
+    (GateContractError); items_used must be non-decreasing and within
+    [0, max_items]; a terminal DROP/NO_DROP is latched — later calls
+    return it without counting another look, so extra peeking cannot
+    flip the decision or spend more alpha."""
     def __init__(self, max_items, alpha=0.05, min_drop=0.02):
+        if not isinstance(max_items, int) or isinstance(max_items, bool) or max_items <= 0:
+            raise GateContractError(
+                f"max_items {max_items!r} is not a positive integer")
+        if not _gate_finite(alpha) or not 0 < alpha < 1:
+            raise GateContractError(f"alpha {alpha!r} is outside (0, 1)")
+        if not _gate_finite(min_drop) or not 0 <= min_drop <= 1:
+            raise GateContractError(f"min_drop {min_drop!r} is outside [0, 1]")
         self.max_items = max_items; self.alpha = alpha; self.min_drop = min_drop
-        self.spent = 0; self.looks = 0
+        self.base_z = NormalDist().inv_cdf(1 - alpha/2)
+        self.spent = 0; self.looks = 0; self.decision = None
     def boundary_z(self, info_fraction):
-        # O'Brien-Fleming-like: very conservative early, ~1.96 at the end
-        t = min(max(info_fraction, 0.01), 1.0)
-        base = 1.959964 if self.alpha == 0.05 else 2.576
-        return base/(t**0.25)
+        # O'Brien-Fleming-like: very conservative early, base_z at the end
+        if not _gate_finite(info_fraction) or not 0 < info_fraction <= 1:
+            raise GateContractError(
+                f"info_fraction {info_fraction!r} is outside (0, 1]")
+        t = max(info_fraction, 0.01)
+        return self.base_z/(t**0.25)
     def decide(self, drop_estimate, drop_se, items_used):
+        if not _gate_finite(drop_estimate) or not -1 <= drop_estimate <= 1:
+            raise GateContractError(
+                f"drop_estimate {drop_estimate!r} is not a finite accuracy "
+                "difference in [-1, 1]")
+        if not _gate_finite(drop_se) or drop_se <= 0:
+            raise GateContractError(
+                f"drop_se {drop_se!r} is not a finite positive standard error")
+        if not isinstance(items_used, int) or isinstance(items_used, bool) \
+                or not 0 <= items_used <= self.max_items:
+            raise GateContractError(
+                f"items_used {items_used!r} is not an integer in "
+                f"[0, {self.max_items}]")
+        if items_used < self.spent:
+            raise GateContractError(
+                f"items_used went backwards ({self.spent} -> {items_used}); "
+                "looks must be cumulative")
+        if self.decision is not None:
+            return self.decision
         self.looks += 1; self.spent = items_used
-        if drop_se <= 0: return "CONTINUE"
         z = drop_estimate/drop_se
-        bound = self.boundary_z(items_used/self.max_items)
-        if z > bound and drop_estimate > self.min_drop: return "DROP"
+        if items_used > 0:
+            bound = self.boundary_z(items_used/self.max_items)
+            if z > bound and drop_estimate > self.min_drop:
+                self.decision = "DROP"; return self.decision
         if items_used >= self.max_items:
-            return "DROP" if (z > 1.959964 and drop_estimate > self.min_drop) else "NO_DROP"
+            self.decision = "DROP" if (z > self.base_z
+                                        and drop_estimate > self.min_drop) else "NO_DROP"
+            return self.decision
         # futility: even the optimistic end cannot reach min_drop
         if drop_estimate + 1.0*drop_se < self.min_drop and items_used > 0.3*self.max_items:
-            return "NO_DROP"
+            self.decision = "NO_DROP"; return self.decision
         return "CONTINUE"
