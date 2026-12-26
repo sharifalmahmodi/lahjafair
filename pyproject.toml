@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lahjafair"
-version = "0.4.0"
+version = "0.5.0"
 description = "Dialect-fair Arabic LLM evaluation platform: DHABT budget allocation, sequential regression gate, leakage audit, Arabic console"
 readme = "README.md"
 requires-python = ">=3.10"

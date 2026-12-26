@@ -1,4 +1,24 @@
 # Changelog
+## 0.5.0 — 2026-12-26
+- Sequential gate contract. `SequentialGate` used the alpha=0.01 boundary
+  (2.576) for every alpha != 0.05 at interim looks but hardcoded the
+  alpha=0.05 value (1.959964) at the final look: measured live on
+  unmodified 0.4.0, an alpha=0.01 gate DROPped at z=2.20 on the final
+  look, an alpha=0.10 gate's half-budget boundary was 3.063 (identical
+  to alpha=0.01; correct 1.956), alpha=0.001 still got 2.576 (correct
+  3.291), a terminal DROP flipped to NO_DROP on an extra look,
+  drop_se=0 at max_items returned CONTINUE forever, and 14/14 invalid
+  inputs (alpha 0/1.5/negative, max_items 0/negative, min_drop -0.5/2,
+  NaN drop, inf/zero SE, items negative/over max/backwards, drop=5)
+  were silently decided or crashed unnamed. The exact normal quantile
+  for the requested alpha now applies at every look, terminal decisions
+  latch (extra looks return the decision without counting), zero items
+  spent cannot decide, and invalid inputs are refused with
+  `GateContractError` naming the field. Default alpha=0.05 decisions
+  match legacy on 224 swept cases except 3 zero-items DROPs (now
+  CONTINUE, declared), so the headline gate simulation numbers stand
+  unchanged and were not re-run. Pre-registered benchmark:
+  `scripts/gate_contract_benchmark.py`, `docs/gate-contract.json`.
 ## 0.4.0 — 2026-12-25
 - Allocation feasibility contract. `allocate()` stated sum == budget,
   a_s <= n_pop and a per-dialect floor but validated none of them: on the

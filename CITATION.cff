@@ -4,7 +4,7 @@ message: "If you use LahjaFair or the DHABT algorithm, please cite it as below."
 authors:
   - family-names: "AL-MAHMODI"
     given-names: "Sharif Ahmed Mohammed Musaed"
-version: 0.4.0
+version: 0.5.0
 date-released: 2026-12-25
 license: MIT
 keywords: [arabic, llm-evaluation, dialects, fairness, DHABT]

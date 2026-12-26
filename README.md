@@ -27,6 +27,8 @@ Sharif Ahmed Mohammed Musaed AL-MAHMODI.
 | Gap CI, paired vs independent bootstrap (0.2.0) | Items are parallel across dialects (correctness correlation vs MSA 0.76–0.91 on real items), so the gap CI now resamples item clusters, not dialects independently: known-truth coverage **96.0%** at width 6.97 pts vs independent 98.5% at 7.87 (200 trials); on real items width **1.43 vs 3.80 pts** (`scripts/paired_bootstrap_benchmark.py`, `docs/paired-bootstrap.json`) |
 | Allocation feasibility (0.4.0) | `allocate()` stated sum = budget, per-stratum population caps and a dialect floor but validated none: on the real 192 Arabic strata (population 18,810) budget 20,691 returned sum **19,002** with **192 phantom items** over cap, budget 50,000 the same 19,002, silently. Aggregate-impossible floors and invalid inputs (negative `n_pop`, `pilot_p` outside [0,1], non-positive costs) are now refused by name; a dialect smaller than its floor saturates at its whole population (documented) (`AllocationInfeasibleError`, CLI exit 3); feasible allocations are byte-identical on all 38 swept cases (`scripts/allocation_feasibility_benchmark.py`, `docs/allocation-feasibility.json`) |
 
+| Sequential gate contract (0.5.0) | The gate used the α=0.01 boundary (2.576) for **every** α≠0.05 at interim looks but hardcoded 1.959964 (α=0.05) at the final look: an α=0.01 gate DROPped at z=2.20, an α=0.10 gate was held to the α=0.01 boundary mid-run, α=0.001 still got 2.576, and a terminal DROP flipped to NO_DROP on an extra look. The exact normal quantile for the requested α now applies at every look, terminal decisions latch, and 14/14 invalid inputs (α outside (0,1), `max_items`≤0, NaN drop, zero/inf SE, items backwards/over max) are refused by name (`GateContractError`); default α=0.05 decisions match legacy on 224 swept cases except 3 zero-items DROPs, now CONTINUE (`scripts/gate_contract_benchmark.py`, `docs/gate-contract.json`) |
+
 Allocation/sequential numbers are from a simulator calibrated on the 19
 published per-dialect model profiles with modelled domain effects
 (disclosed in `docs/benchmarks.md`); audit/lexical/baseline numbers are
@@ -41,6 +43,8 @@ not hidden.
 *PIL rendering of the real benchmark output in `docs/prediction-identity.json`.*
 ![Allocation feasibility](docs/screenshots/06-allocation-feasibility.png)
 *PIL rendering of the real benchmark output in `docs/allocation-feasibility.json`.*
+![Sequential gate contract](docs/screenshots/07-gate-contract.png)
+*PIL rendering of the real benchmark output in `docs/gate-contract.json`.*
 
 ## Why this exists
 
