@@ -1,0 +1,186 @@
+{
+ "release": "0.5.0",
+ "bars": {
+  "B1_alpha001_final_drop_at_z22": true,
+  "B2_invalid_inputs": true,
+  "B3_terminal_flip": true
+ },
+ "alpha": {
+  "legacy": {
+   "alpha001_boundary_final": 2.576,
+   "alpha001_z22_final": "DROP",
+   "alpha010_boundary_half": 3.06339752824701,
+   "alpha001_boundary_half": 3.06339752824701,
+   "alpha0001_boundary_final": 2.576
+  },
+  "fixed": {
+   "alpha001_boundary_final": 2.5758293035489,
+   "alpha001_z22_final": "NO_DROP",
+   "alpha010_boundary_half": 1.9560716363087216,
+   "alpha001_boundary_half": 3.0631945348128555,
+   "alpha0001_boundary_final": 3.2905267314919255,
+   "alpha005_boundary_final": 1.9599639845400536
+  }
+ },
+ "invalid": {
+  "alpha_0": {
+   "legacy": {
+    "result": "DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: alpha 0 is outside (0, 1)"
+   }
+  },
+  "alpha_1p5": {
+   "legacy": {
+    "result": "DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: alpha 1.5 is outside (0, 1)"
+   }
+  },
+  "alpha_neg": {
+   "legacy": {
+    "result": "DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: alpha -0.05 is outside (0, 1)"
+   }
+  },
+  "max_items_0": {
+   "legacy": {
+    "refused": "ZeroDivisionError: division by zero"
+   },
+   "fixed": {
+    "refused": "GateContractError: max_items 0 is not a positive integer"
+   }
+  },
+  "max_items_neg": {
+   "legacy": {
+    "result": "DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: max_items -100 is not a positive integer"
+   }
+  },
+  "min_drop_neg": {
+   "legacy": {
+    "result": "DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: min_drop -0.5 is outside [0, 1]"
+   }
+  },
+  "min_drop_2": {
+   "legacy": {
+    "result": "NO_DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: min_drop 2 is outside [0, 1]"
+   }
+  },
+  "drop_nan": {
+   "legacy": {
+    "result": "NO_DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: drop_estimate nan is not a finite accuracy difference in [-1, 1]"
+   }
+  },
+  "se_inf": {
+   "legacy": {
+    "result": "NO_DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: drop_se inf is not a finite positive standard error"
+   }
+  },
+  "se_nan": {
+   "legacy": {
+    "result": "NO_DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: drop_se nan is not a finite positive standard error"
+   }
+  },
+  "se_zero_at_max": {
+   "legacy": {
+    "result": "CONTINUE"
+   },
+   "fixed": {
+    "refused": "GateContractError: drop_se 0.0 is not a finite positive standard error"
+   }
+  },
+  "items_neg": {
+   "legacy": {
+    "result": "DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: items_used -500 is not an integer in [0, 2800]"
+   }
+  },
+  "items_over_max": {
+   "legacy": {
+    "result": "NO_DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: items_used 999999 is not an integer in [0, 2800]"
+   }
+  },
+  "drop_over_1": {
+   "legacy": {
+    "result": "DROP"
+   },
+   "fixed": {
+    "refused": "GateContractError: drop_estimate 5.0 is not a finite accuracy difference in [-1, 1]"
+   }
+  }
+ },
+ "invalid_summary": {
+  "cases": 14,
+  "legacy_silently_decided_or_unnamed_crash": 14,
+  "fixed_refused_by_name": 14
+ },
+ "latch": {
+  "legacy_flip": [
+   "DROP",
+   "NO_DROP"
+  ],
+  "fixed_flip": [
+   "DROP",
+   "DROP"
+  ],
+  "legacy_backwards": {
+   "result": "CONTINUE"
+  },
+  "fixed_backwards": {
+   "refused": "GateContractError: items_used went backwards (2000 -> 100); looks must be cumulative"
+  }
+ },
+ "default_alpha_equivalence": {
+  "cases": 224,
+  "mismatches": [
+   {
+    "items": 0,
+    "drop": 0.05,
+    "se": 0.005,
+    "legacy": "DROP",
+    "fixed": "CONTINUE"
+   },
+   {
+    "items": 0,
+    "drop": 0.1,
+    "se": 0.005,
+    "legacy": "DROP",
+    "fixed": "CONTINUE"
+   },
+   {
+    "items": 0,
+    "drop": 0.1,
+    "se": 0.01,
+    "legacy": "DROP",
+    "fixed": "CONTINUE"
+   }
+  ]
+ }
+}

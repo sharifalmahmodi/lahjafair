@@ -59,3 +59,18 @@ items.jsonl` (writes `docs/allocation-feasibility.json`).
 ## What is NOT claimed
 No field pilot, no paying customer, no accuracy claim for any real LLM.
 Simulation domain/item effects are modelled; comparative conclusions only.
+
+## Sequential gate contract (0.5.0)
+
+Legacy (0.4.0, measured live before the fix): alpha=0.01 gate DROP at
+z=2.20 on the final look (its own boundary 2.576); alpha=0.10 half-budget
+boundary 3.063, identical to alpha=0.01; alpha=0.001 final boundary
+2.576; terminal DROP flipped to NO_DROP on an extra look; drop_se=0 at
+max_items returned CONTINUE; 14/14 invalid inputs silently decided or
+unnamed-crashed. Fixed: exact alpha quantile at every look
+(alpha=0.01 final NO_DROP at z=2.20, alpha=0.10 half-budget 1.956,
+alpha=0.001 final 3.291), latched terminal decisions, 14/14 refused by
+name (`GateContractError`). Default alpha=0.05 equivalence: 224 swept
+cases, 3 mismatches, all legacy DROP on zero items spent (now CONTINUE).
+Reproduce: `python scripts/gate_contract_benchmark.py`
+(`docs/gate-contract.json`).
